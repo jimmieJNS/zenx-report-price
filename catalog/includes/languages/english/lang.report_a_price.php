@@ -1,0 +1,9 @@
+<?php
+$define = [
+    'NAVBAR_TITLE' => 'Report a Price',
+    'HEADING_TITLE' => 'Report a Price',
+    'TEXT_SUCCESS' => 'Thank you — we received your price report. We will review the proof and get back to you.',
+    'TEXT_UNAVAILABLE' => 'Report a Price is not available right now. Please contact us.',
+    'TEXT_NO_PRODUCT' => 'Please open Report a Price from a product page so we know which product to beat the price on, or contact us.',
+];
+return $define;
