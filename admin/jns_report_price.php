@@ -17,7 +17,7 @@ function jns_rp_save($key, $value) {
             . " (configuration_title, configuration_key, configuration_value, configuration_description,"
             . " configuration_group_id, sort_order, date_added) VALUES ('" . zen_db_input($key) . "', '"
             . zen_db_input($key) . "', '" . zen_db_input($value)
-            . "', 'Managed on Tools > Report a Price.', 902, 10, NOW())");
+            . "', 'Managed on Tools > Report a Price.', (SELECT configuration_group_id FROM " . TABLE_CONFIGURATION_GROUP . " WHERE configuration_group_title = 'zenX Report a Price' LIMIT 1), 10, NOW())");
     } else {
         $db->Execute("UPDATE " . TABLE_CONFIGURATION . " SET configuration_value = '"
             . zen_db_input($value) . "' WHERE configuration_key = '" . zen_db_input($key) . "'");

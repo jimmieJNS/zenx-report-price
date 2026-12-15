@@ -12,7 +12,7 @@ if (!defined('IS_ADMIN_FLAG')) { die('Illegal Access'); }
 
 class JnsReportPriceManager
 {
-    public const TABLE = 'jns_report_price_submissions';
+    public static function table(): string { return (defined('DB_PREFIX') ? DB_PREFIX : '') . 'jns_report_price_submissions'; }
     public const GUARANTEE_DEFAULT = "Beat-a-Price Guarantee: We'll beat any competitor's out-the-door price on identical products. (Proof of advertised price required.)";
     public const STATUSES = ['new', 'reviewed', 'contacted', 'closed', 'spam'];
 
@@ -41,7 +41,7 @@ class JnsReportPriceManager
     public static function ensureSchema(): void
     {
         global $db;
-        $db->Execute("CREATE TABLE IF NOT EXISTS " . self::TABLE . " (
+        $db->Execute("CREATE TABLE IF NOT EXISTS " . self::table() . " (
             id INT NOT NULL AUTO_INCREMENT,
             products_id INT NOT NULL DEFAULT 0,
             products_name VARCHAR(255) NOT NULL DEFAULT '',
@@ -78,7 +78,7 @@ class JnsReportPriceManager
         $limit = self::rateLimit();
         $ip = zen_db_input($ip);
         $email = zen_db_input($email);
-        $r = $db->Execute("SELECT COUNT(*) AS c FROM " . self::TABLE . "
+        $r = $db->Execute("SELECT COUNT(*) AS c FROM " . self::table() . "
             WHERE date_added >= DATE_SUB(NOW(), INTERVAL 1 HOUR)
               AND ((ip_address = '" . $ip . "' AND ip_address <> '')
                    OR (customer_email = '" . $email . "' AND customer_email <> ''))");
@@ -92,7 +92,7 @@ class JnsReportPriceManager
         self::ensureSchema();
         $q = static fn($v) => "'" . zen_db_input((string)$v) . "'";
         $customerId = !empty($d['customers_id']) ? (int)$d['customers_id'] : 'NULL';
-        $db->Execute("INSERT INTO " . self::TABLE . "
+        $db->Execute("INSERT INTO " . self::table() . "
             (products_id, products_name, products_model, customers_id,
              customer_name, customer_email, customer_phone,
              competitor_name, competitor_location, competitor_price,
@@ -114,7 +114,7 @@ class JnsReportPriceManager
     {
         global $db;
         self::ensureSchema();
-        $r = $db->Execute("SELECT * FROM " . self::TABLE . " WHERE id = " . $id . " LIMIT 1");
+        $r = $db->Execute("SELECT * FROM " . self::table() . " WHERE id = " . $id . " LIMIT 1");
         return $r->EOF ? null : $r->fields;
     }
 
@@ -127,11 +127,11 @@ class JnsReportPriceManager
         if (in_array($status, self::STATUSES, true)) {
             $where = "WHERE status = '" . zen_db_input($status) . "'";
         }
-        $count = $db->Execute("SELECT COUNT(*) AS c FROM " . self::TABLE . " $where");
+        $count = $db->Execute("SELECT COUNT(*) AS c FROM " . self::table() . " $where");
         $total = $count->EOF ? 0 : (int)$count->fields['c'];
         $offset = max(0, ($page - 1) * $perPage);
         $rows = [];
-        $r = $db->Execute("SELECT * FROM " . self::TABLE . " $where
+        $r = $db->Execute("SELECT * FROM " . self::table() . " $where
             ORDER BY date_added DESC, id DESC LIMIT " . (int)$perPage . " OFFSET " . (int)$offset);
         while (!$r->EOF) {
             $rows[] = $r->fields;
@@ -145,7 +145,7 @@ class JnsReportPriceManager
         global $db;
         self::ensureSchema();
         $out = array_fill_keys(self::STATUSES, 0);
-        $r = $db->Execute("SELECT status, COUNT(*) AS c FROM " . self::TABLE . " GROUP BY status");
+        $r = $db->Execute("SELECT status, COUNT(*) AS c FROM " . self::table() . " GROUP BY status");
         while (!$r->EOF) {
             if (isset($out[$r->fields['status']])) {
                 $out[$r->fields['status']] = (int)$r->fields['c'];
@@ -162,7 +162,7 @@ class JnsReportPriceManager
             return false;
         }
         self::ensureSchema();
-        $sql = "UPDATE " . self::TABLE . " SET status = '" . zen_db_input($status) . "', last_modified = NOW()";
+        $sql = "UPDATE " . self::table() . " SET status = '" . zen_db_input($status) . "', last_modified = NOW()";
         if ($adminNotes !== null) {
             $sql .= ", admin_notes = '" . zen_db_input($adminNotes) . "'";
         }
@@ -175,7 +175,7 @@ class JnsReportPriceManager
     {
         global $db;
         self::ensureSchema();
-        $db->Execute("DELETE FROM " . self::TABLE . " WHERE id = " . $id);
+        $db->Execute("DELETE FROM " . self::table() . " WHERE id = " . $id);
     }
 
     /**
@@ -230,7 +230,7 @@ class JnsReportPriceManager
             ['EMAIL_MESSAGE_HTML' => $html], 'report_a_price');
         if ($ok) {
             self::ensureSchema();
-            $db->Execute("UPDATE " . self::TABLE . " SET email_sent = 1, last_modified = NOW() WHERE id = " . $id);
+            $db->Execute("UPDATE " . self::table() . " SET email_sent = 1, last_modified = NOW() WHERE id = " . $id);
             return 'sent';
         }
         return 'failed';
