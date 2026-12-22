@@ -1,4 +1,5 @@
 <?php
+/** @license GNU General Public License v2.0 (GPL-2.0) — see LICENSE */
 use Zencart\PluginSupport\ScriptedInstaller as ScriptedInstallBase;
 
 class ScriptedInstaller extends ScriptedInstallBase
@@ -7,72 +8,177 @@ class ScriptedInstaller extends ScriptedInstallBase
     {
         // key => [title, default]
         return [
-            'JNS_REPORT_PRICE_ENABLED' => ['Report a Price Enabled', '1'],
+            'ZENX_REPORT_PRICE_ENABLED' => ['Report a Price Enabled', '1'],
             // Off by default so staging never sends mail; turn on in
             // Tools > Report a Price (SEND_EMAILS must also be true).
-            'JNS_REPORT_PRICE_EMAIL_ENABLED' => ['Report a Price Email Notification Enabled', '0'],
-            'JNS_REPORT_PRICE_EMAIL_TO' => ['Report a Price Notification Email (blank = store email)', ''],
-            'JNS_REPORT_PRICE_RATE_LIMIT' => ['Report a Price Max Submissions Per Hour (per IP/email)', '5'],
-            'JNS_REPORT_PRICE_GUARANTEE_TEXT' => ['Beat-a-Price Guarantee Text',
+            'ZENX_REPORT_PRICE_EMAIL_ENABLED' => ['Report a Price Email Notification Enabled', '0'],
+            'ZENX_REPORT_PRICE_EMAIL_TO' => ['Report a Price Notification Email (blank = store email)', ''],
+            'ZENX_REPORT_PRICE_RATE_LIMIT' => ['Report a Price Max Submissions Per Hour (per IP/email)', '5'],
+            'ZENX_REPORT_PRICE_GUARANTEE_TEXT' => ['Beat-a-Price Guarantee Text',
                 "Beat-a-Price Guarantee: We'll beat any competitor's out-the-door price on identical products. (Proof of advertised price required.)"],
         ];
     }
 
-    protected function executeInstall()
+
+    /** Rename legacy (pre-zenx_) tables to zenx_ names, preserving data.
+     *  Runs on install/upgrade before schema creation. If both legacy and
+     *  zenx_ tables exist, nothing is renamed or dropped. */
+    private function zenxRenameLegacyTables(): void
     {
         global $db;
-        if (!defined('IS_ADMIN_FLAG')) define('IS_ADMIN_FLAG', true);
-        require_once dirname(__DIR__) . '/catalog/includes/classes/JnsReportPriceManager.php';
-        JnsReportPriceManager::ensureSchema();
-
-        // Resolve the configuration group by title so a preferred id already
-        // used by another plugin on a vanilla store is never hijacked.
-        $groupId = 0;
-        $check = $db->Execute("SELECT configuration_group_id FROM " . TABLE_CONFIGURATION_GROUP
-            . " WHERE configuration_group_title = 'zenX Report a Price' LIMIT 1");
-        if (!$check->EOF) {
-            $groupId = (int)$check->fields['configuration_group_id'];
-        } else {
-            $idCheck = $db->Execute("SELECT configuration_group_id FROM " . TABLE_CONFIGURATION_GROUP
-                . " WHERE configuration_group_id = 902 LIMIT 1");
-            if ($idCheck->EOF) {
-                $db->Execute("INSERT INTO " . TABLE_CONFIGURATION_GROUP
-                    . " (configuration_group_id, configuration_group_title, configuration_group_description, sort_order, visible)"
-                    . " VALUES (902, 'zenX Report a Price', 'Beat-a-Price / Report a Price settings (Tools > Report a Price)', 902, 0)");
-                $groupId = 902;
-            } else {
-                $db->Execute("INSERT INTO " . TABLE_CONFIGURATION_GROUP
-                    . " (configuration_group_title, configuration_group_description, sort_order, visible)"
-                    . " VALUES ('zenX Report a Price', 'Beat-a-Price / Report a Price settings (Tools > Report a Price)', 902, 0)");
-                $groupId = (int)$db->Insert_ID();
+        $prefix = defined('DB_PREFIX') ? (string)DB_PREFIX : '';
+        $map = ['jns_report_price_submissions' => 'zenx_report_price_submissions'];
+        $exists = function (string $t) use ($db): bool {
+            $r = $db->Execute("SELECT COUNT(*) AS c FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" . zen_db_input($t) . "'");
+            return (int)$r->fields['c'] > 0;
+        };
+        foreach ($map as $legacy => $new) {
+            foreach (array_unique([$prefix . $legacy, $legacy]) as $from) {
+                $to = $prefix . $new;
+                if ($from !== $to && $exists($from) && !$exists($to) && !$exists($new)) {
+                    $db->Execute("RENAME TABLE `" . $from . "` TO `" . $to . "`");
+                    break;
+                }
             }
         }
-        $db->Execute("UPDATE " . TABLE_CONFIGURATION_GROUP . " SET visible = 0 WHERE configuration_group_id = " . $groupId);
+    }
+
+
+    /**
+     * Rename migration: releases before this version shipped under the
+     * legacy plugin folder/identity named in $legacy below; this release
+     * ships as ZenxReportPrice with zenx_* names throughout. Configuration keys,
+     * tables, settings, data and tokens are preserved (dual-read where
+     * a stored key still carries the legacy prefix). This removes the
+     * legacy plugin registration (plugin_control + versions), moves
+     * admin-profile access to the new page key(s), deregisters the
+     * legacy admin page(s), and rewrites any stored set_function
+     * strings that named legacy helpers. The legacy strings in this
+     * one method exist solely to find and migrate them. After
+     * installing this version the old plugin folder can be deleted.
+     */
+    private function migrateRenamedPlugin(): void
+    {
+        global $db;
+        $legacy = ['unique_key' => 'JnsReportPrice', 'page_keys' => ['toolsJnsReportPrice' => 'toolsZenxReportPrice'], 'set_function' => []];
+        $prefix = defined('DB_PREFIX') ? (string)DB_PREFIX : '';
+        $tableExists = function (string $t) use ($db): bool {
+            $r = $db->Execute("SELECT COUNT(*) AS c FROM information_schema.TABLES"
+                . " WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='" . $db->prepare_input($t) . "'");
+            return (int)$r->fields['c'] > 0;
+        };
+        foreach (['plugin_control', 'plugin_control_versions'] as $suffix) {
+            $table = $prefix . $suffix;
+            if ($tableExists($table)) {
+                $db->Execute("DELETE FROM " . $table
+                    . " WHERE unique_key = '" . $db->prepare_input($legacy['unique_key']) . "'");
+            }
+        }
+        $profilesTable = defined('TABLE_ADMIN_PAGES_TO_PROFILES')
+            ? TABLE_ADMIN_PAGES_TO_PROFILES : $prefix . 'admin_pages_to_profiles';
+        foreach ($legacy['page_keys'] as $oldKey => $newKey) {
+            if ($tableExists($profilesTable)) {
+                if ($newKey !== '') {
+                    $db->Execute("INSERT IGNORE INTO " . $profilesTable . " (profile_id, page_key)"
+                        . " SELECT profile_id, '" . $db->prepare_input($newKey) . "' FROM " . $profilesTable
+                        . " WHERE page_key = '" . $db->prepare_input($oldKey) . "'");
+                }
+                $db->Execute("DELETE FROM " . $profilesTable
+                    . " WHERE page_key = '" . $db->prepare_input($oldKey) . "'");
+            }
+            if (function_exists('zen_deregister_admin_pages')) {
+                zen_deregister_admin_pages([$oldKey]);
+            }
+        }
+        if (!empty($legacy['set_function'])) {
+            $configTable = defined('TABLE_CONFIGURATION')
+                ? TABLE_CONFIGURATION : $prefix . 'configuration';
+            $rows = $db->Execute("SELECT configuration_id, set_function FROM " . $configTable
+                . " WHERE set_function LIKE '%jns%'");
+            while (!$rows->EOF) {
+                $sf = str_replace(array_keys($legacy['set_function']),
+                    array_values($legacy['set_function']),
+                    (string)$rows->fields['set_function']);
+                if ($sf !== (string)$rows->fields['set_function']) {
+                    $db->Execute("UPDATE " . $configTable . " SET set_function = '"
+                        . $db->prepare_input($sf) . "' WHERE configuration_id = "
+                        . (int)$rows->fields['configuration_id']);
+                }
+                $rows->MoveNext();
+            }
+        }
+    }
+
+    /** True when a pre-rename legacy JNS_ configuration row exists, so
+     *  the installer must not insert a ZENX_ default that would shadow
+     *  the merchant's preserved value (dual-read handles the rest). */
+    private function zenxLegacyConfigExists(string $key): bool
+    {
+        global $db;
+        if (strpos($key, 'ZENX_') !== 0) return false;
+        $legacy = 'JNS_' . substr($key, 5);
+        $configTable = defined('TABLE_CONFIGURATION')
+            ? TABLE_CONFIGURATION
+            : (defined('DB_PREFIX') ? (string)DB_PREFIX : '') . 'configuration';
+        $r = $db->Execute("SELECT configuration_id FROM " . $configTable
+            . " WHERE configuration_key = '" . $db->prepare_input($legacy) . "' LIMIT 1");
+        return !$r->EOF;
+    }
+
+    protected function executeInstall()
+    {
+        $this->migrateRenamedPlugin();
+        $this->zenxRenameLegacyTables();
+        global $db;
+        if (!defined('IS_ADMIN_FLAG')) define('IS_ADMIN_FLAG', true);
+        require_once dirname(__DIR__) . '/catalog/includes/classes/ZenxReportPriceManager.php';
+        ZenxReportPriceManager::ensureSchema();
+
+        // Hidden configuration group 902; settings live in Tools > Report a Price.
+        $check = $db->Execute("SELECT configuration_group_id FROM " . TABLE_CONFIGURATION_GROUP . " WHERE configuration_group_id = 902");
+        if ($check->EOF) {
+            $db->Execute("INSERT INTO " . TABLE_CONFIGURATION_GROUP . "
+                (configuration_group_id, configuration_group_title, configuration_group_description, sort_order, visible)
+                VALUES (902, 'zenX Report a Price', 'Beat-a-Price / Report a Price settings (Tools > Report a Price)', 902, 0)");
+        } else {
+            $db->Execute("UPDATE " . TABLE_CONFIGURATION_GROUP . " SET visible = 0 WHERE configuration_group_id = 902");
+        }
         $sort = 10;
         foreach (self::settingDefs() as $key => [$title, $default]) {
+            if ($this->zenxLegacyConfigExists($key)) { $sort++; continue; }
             $this->addConfigurationKey($key, [
                 'configuration_title' => $title,
                 'configuration_value' => $default,
                 'configuration_description' => 'Managed on Tools > Report a Price.',
-                'configuration_group_id' => $groupId,
+                'configuration_group_id' => 902,
                 'sort_order' => $sort++,
             ]);
         }
-        zen_deregister_admin_pages(['toolsJnsReportPrice']);
-        zen_register_admin_page('toolsJnsReportPrice', 'BOX_TOOLS_JNS_REPORT_PRICE',
-            'FILENAME_JNS_REPORT_PRICE', '', 'tools', 'Y', 19);
-        $db->Execute("INSERT IGNORE INTO " . TABLE_ADMIN_PAGES_TO_PROFILES . " (profile_id, page_key) VALUES (1, 'toolsJnsReportPrice')");
+        zen_deregister_admin_pages(['toolsZenxReportPrice']);
+        zen_register_admin_page('toolsZenxReportPrice', 'BOX_TOOLS_ZENX_REPORT_PRICE',
+            'FILENAME_ZENX_REPORT_PRICE', '', 'tools', 'Y', 19);
         $db->Execute("INSERT IGNORE INTO " . TABLE_ADMIN_PAGES_TO_PROFILES . " (profile_id, page_key)
-            SELECT DISTINCT profile_id, 'toolsJnsReportPrice' FROM " . TABLE_ADMIN_PAGES_TO_PROFILES . "
-            WHERE page_key IN ('toolsJnsTemplateSettings', 'toolsJnsChatra')");
+            SELECT DISTINCT profile_id, 'toolsZenxReportPrice' FROM " . TABLE_ADMIN_PAGES_TO_PROFILES . "
+            WHERE page_key IN ('toolsZenxTemplateSettings', 'toolsJnsTemplateSettings', 'toolsZenxChatra', 'toolsJnsChatra')");
         parent::executeInstall();
+    }
+
+    protected function executeUpgrade($oldVersion = null)
+    {
+        // Idempotent full install: rename migration, schema,
+        // missing settings only, admin page registration.
+        // Existing settings/data/tokens are preserved.
+        $this->executeInstall();
+        parent::executeUpgrade($oldVersion);
     }
 
     protected function executeUninstall()
     {
-        // Keep jns_report_price_submissions data on uninstall.
-        zen_deregister_admin_pages(['toolsJnsReportPrice']);
-        $this->deleteConfigurationKeys(array_keys(self::settingDefs()));
+        // Keep zenx_report_price_submissions data on uninstall.
+        zen_deregister_admin_pages(['toolsZenxReportPrice']);
+        $zenxKeys = array_keys(self::settingDefs());
+        $this->deleteConfigurationKeys(array_merge($zenxKeys,
+            array_map(static fn($k) => 'JNS_' . substr((string)$k, 5), $zenxKeys)));
         parent::executeUninstall();
     }
 }

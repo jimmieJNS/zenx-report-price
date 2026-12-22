@@ -1,40 +1,51 @@
 <?php
+/** @license GNU General Public License v2.0 (GPL-2.0) — see LICENSE */
 /**
  * zenX Beat-a-Price / Report a Price — shared manager (catalog + admin + installer).
  *
- * Submissions are always stored in jns_report_price_submissions. Email is a
- * notification only and is gated twice: JNS_REPORT_PRICE_EMAIL_ENABLED must
+ * Submissions are always stored in zenx_report_price_submissions. Email is a
+ * notification only and is gated twice: ZENX_REPORT_PRICE_EMAIL_ENABLED must
  * be '1' AND Zen Cart SEND_EMAILS must be 'true' before zen_mail() is called.
  * With either off (staging default), sendNotification() is a no-op that
  * reports 'disabled' — that is the test flag; no mail is attempted.
  */
 if (!defined('IS_ADMIN_FLAG')) { die('Illegal Access'); }
 
-class JnsReportPriceManager
+class ZenxReportPriceManager
 {
-    public static function table(): string { return (defined('DB_PREFIX') ? DB_PREFIX : '') . 'jns_report_price_submissions'; }
+    public static function table(): string
+    {
+        return (defined('DB_PREFIX') ? (string)DB_PREFIX : '') . 'zenx_report_price_submissions';
+    }
     public const GUARANTEE_DEFAULT = "Beat-a-Price Guarantee: We'll beat any competitor's out-the-door price on identical products. (Proof of advertised price required.)";
     public const STATUSES = ['new', 'reviewed', 'contacted', 'closed', 'spam'];
 
     public static function setting(string $key, string $default = ''): string
     {
-        return defined($key) ? (string)constant($key) : $default;
+        if (defined($key)) return (string)constant($key);
+        // Dual-read: pre-rename stores keep the legacy JNS_ configuration
+        // key (settings/data preserved); fresh installs use ZENX_.
+        if (strpos($key, 'ZENX_') === 0) {
+            $legacy = 'JNS_' . substr($key, 5);
+            if (defined($legacy)) return (string)constant($legacy);
+        }
+        return $default;
     }
 
     public static function enabled(): bool
     {
-        return self::setting('JNS_REPORT_PRICE_ENABLED', '1') === '1';
+        return self::setting('ZENX_REPORT_PRICE_ENABLED', '1') === '1';
     }
 
     public static function guaranteeText(): string
     {
-        $text = trim(self::setting('JNS_REPORT_PRICE_GUARANTEE_TEXT'));
+        $text = trim(self::setting('ZENX_REPORT_PRICE_GUARANTEE_TEXT'));
         return $text !== '' ? $text : self::GUARANTEE_DEFAULT;
     }
 
     public static function rateLimit(): int
     {
-        $n = (int)self::setting('JNS_REPORT_PRICE_RATE_LIMIT', '5');
+        $n = (int)self::setting('ZENX_REPORT_PRICE_RATE_LIMIT', '5');
         return max(1, min(50, $n > 0 ? $n : 5));
     }
 
@@ -63,10 +74,10 @@ class JnsReportPriceManager
             date_added DATETIME NULL,
             last_modified DATETIME NULL,
             PRIMARY KEY (id),
-            KEY idx_jns_rp_status_date (status, date_added),
-            KEY idx_jns_rp_product (products_id),
-            KEY idx_jns_rp_ip_date (ip_address, date_added),
-            KEY idx_jns_rp_email_date (customer_email, date_added)
+            KEY idx_zenx_rp_status_date (status, date_added),
+            KEY idx_zenx_rp_product (products_id),
+            KEY idx_zenx_rp_ip_date (ip_address, date_added),
+            KEY idx_zenx_rp_email_date (customer_email, date_added)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     }
 
@@ -186,11 +197,11 @@ class JnsReportPriceManager
     public static function sendNotification(int $id, array $d): string
     {
         global $db;
-        if (self::setting('JNS_REPORT_PRICE_EMAIL_ENABLED', '0') !== '1'
+        if (self::setting('ZENX_REPORT_PRICE_EMAIL_ENABLED', '0') !== '1'
             || !defined('SEND_EMAILS') || SEND_EMAILS !== 'true') {
             return 'disabled';
         }
-        $to = trim(self::setting('JNS_REPORT_PRICE_EMAIL_TO'));
+        $to = trim(self::setting('ZENX_REPORT_PRICE_EMAIL_TO'));
         if ($to === '' && defined('EMAIL_FROM')) {
             $to = trim((string)EMAIL_FROM);
         }
