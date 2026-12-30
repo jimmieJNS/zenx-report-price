@@ -1,4 +1,4 @@
-# zenX Beat-a-Price / Report a Price (v1.0.3)
+# zenX Beat-a-Price / Report a Price (v1.0.4)
 
 Encapsulated plugin. Storefront page:
 `index.php?main_page=report_a_price&products_id=NNN`
@@ -29,3 +29,7 @@ below works either way if you also check the legacy constant.
 Plugin Manager > zenX Beat-a-Price / Report a Price > Install (creates the
 table, hidden config group 902, admin page `toolsZenxReportPrice`). Uninstall
 keeps submission data.
+
+## Compatibility and changelog
+
+- **v1.0.4 (2026-12-23):** Zen Cart **2.0.0 through 2.2.3**, PHP 8.0 or later (Zen Cart 2.2.x itself requires PHP 8.2+). Installer compatibility for Zen Cart 2.0.0/2.0.1 (ScriptedInstallHelpers arrived in 2.0.1 and the configuration-group signature changed in 2.1.0). No settings, data or feature changes.

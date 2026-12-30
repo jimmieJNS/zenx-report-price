@@ -2,7 +2,7 @@
 
 ## Install
 1. Copy `ZenxReportPrice` into `zc_plugins/` so the plugin lives at
-   `zc_plugins/ZenxReportPrice/v1.0.3/`.
+   `zc_plugins/ZenxReportPrice/v1.0.4/`.
 2. Admin > Modules > Plugin Manager > install **zenX Beat-a-Price / Report a Price**.
 3. Add one Report a Price link on your product page (snippet in README.md),
    pointing at `index.php?main_page=report_a_price&products_id=NNN`.
@@ -23,3 +23,7 @@ the submissions table (add your DB_PREFIX): `DROP TABLE zenx_report_price_submis
 
 ## License
 GPL-2.0 — see LICENSE.
+
+## Compatibility and changelog
+
+- **v1.0.4 (2026-12-23):** Zen Cart **2.0.0 through 2.2.3**, PHP 8.0 or later (Zen Cart 2.2.x itself requires PHP 8.2+). Installer compatibility for Zen Cart 2.0.0/2.0.1 (ScriptedInstallHelpers arrived in 2.0.1 and the configuration-group signature changed in 2.1.0). No settings, data or feature changes.
