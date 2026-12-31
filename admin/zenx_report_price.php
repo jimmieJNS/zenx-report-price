@@ -90,8 +90,8 @@ $counts = ZenxReportPriceManager::countsByStatus();
 $detailId = (int)($_GET['id'] ?? 0);
 $detail = $detailId > 0 ? ZenxReportPriceManager::get($detailId) : null;
 $filter = (string)($_GET['status'] ?? '');
-$page = max(1, (int)($_GET['page'] ?? 1));
-$list = ZenxReportPriceManager::listing($filter, $page, 50);
+$zrpPage = max(1, (int)($_GET['page'] ?? 1));
+$list = ZenxReportPriceManager::listing($filter, $zrpPage, 50);
 $pages = max(1, (int)ceil($list['total'] / 50));
 $token = zenx_rp_e($_SESSION['securityToken'] ?? '');
 ?>
@@ -206,11 +206,11 @@ notification.</p>
 </tbody></table></div>
 <p class="zenx-rp-help" id="zenx-rp-nomatch" style="display:none">No rows on this page match your search.</p>
 <?php if ($pages > 1) { ?>
-<p>Page <?php echo $page; ?> of <?php echo $pages; ?>
-<?php if ($page > 1) { ?> · <a href="<?php echo zen_href_link(FILENAME_ZENX_REPORT_PRICE,
-    'status=' . urlencode($filter) . '&page=' . ($page - 1)); ?>">Previous</a><?php } ?>
-<?php if ($page < $pages) { ?> · <a href="<?php echo zen_href_link(FILENAME_ZENX_REPORT_PRICE,
-    'status=' . urlencode($filter) . '&page=' . ($page + 1)); ?>">Next</a><?php } ?>
+<p>Page <?php echo $zrpPage; ?> of <?php echo $pages; ?>
+<?php if ($zrpPage > 1) { ?> · <a href="<?php echo zen_href_link(FILENAME_ZENX_REPORT_PRICE,
+    'status=' . urlencode($filter) . '&page=' . ($zrpPage - 1)); ?>">Previous</a><?php } ?>
+<?php if ($zrpPage < $pages) { ?> · <a href="<?php echo zen_href_link(FILENAME_ZENX_REPORT_PRICE,
+    'status=' . urlencode($filter) . '&page=' . ($zrpPage + 1)); ?>">Next</a><?php } ?>
 </p>
 <?php } } ?>
 </details>
